@@ -7,7 +7,9 @@ Friend Module ModSecret
     '在 pcl-potato 的注册表与官方 PCL / 开源版的注册表隔离，以防数据冲突
     Public Const RegFolder As String = "PCLPotato"
     '用于微软登录的 ClientId
-    Public OAuthClientId As String = If(Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID"), "")
+    'pcl-potato：已内置自行申请的 ClientId（Azure 应用注册「pcl-potato」）。
+    '若设置了环境变量 PCL_MS_CLIENT_ID，则以环境变量为准，方便临时替换。
+    Public OAuthClientId As String = If(Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID"), "7dd5d59f-584a-486f-9b2c-cddfb5aa3c4a")
     'CurseForge API Key
     Public CurseForgeAPIKey As String = If(Environment.GetEnvironmentVariable("PCL_CURSEFORGE_API_KEY"), "")
     '用于匿名数据收集的腾讯云日志服务上报 URL，形如 https://{region}.cls.tencentcs.com/track?topic_id={topic_id}

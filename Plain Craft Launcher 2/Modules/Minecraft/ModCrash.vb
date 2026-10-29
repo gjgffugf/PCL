@@ -12,6 +12,72 @@ Public Class CrashAnalyzer
         Logger.Info($"崩溃分析暂存文件夹：{TempFolder}")
     End Sub
 
+    'pcl-potato：本次崩溃对应的错误代码，形如 PT-2006
+    Public CrashCode As String = ""
+
+    '崩溃原因到 pcl-potato 错误代码的映射。
+    '分类：1 Java、2 Mod、3 加载器、4 显卡、5 内存、6 文件、7 世界、8 资源、9 其他。
+    '完整对照表见「错误代码对照.md」。
+    Private Function GetReasonCode(Reason As CrashReason) As String
+        Select Case Reason
+            Case CrashReason.Java虚拟机参数有误 : Return "PT-1001"
+            Case CrashReason.使用JDK : Return "PT-1002"
+            Case CrashReason.使用OpenJ9 : Return "PT-1003"
+            Case CrashReason.Java版本过高 : Return "PT-1004"
+            Case CrashReason.Java版本不兼容 : Return "PT-1005"
+            Case CrashReason.使用32位Java导致JVM无法分配足够多的内存 : Return "PT-1006"
+            Case CrashReason.Mod需要Java11 : Return "PT-1007"
+            Case CrashReason.低版本Forge与高版本Java不兼容 : Return "PT-1008"
+
+            Case CrashReason.确定Mod导致游戏崩溃 : Return "PT-2001"
+            Case CrashReason.怀疑Mod导致游戏崩溃 : Return "PT-2002"
+            Case CrashReason.Mod初始化失败 : Return "PT-2003"
+            Case CrashReason.ModMixin失败 : Return "PT-2004"
+            Case CrashReason.Mod配置文件导致游戏崩溃 : Return "PT-2005"
+            Case CrashReason.Mod缺少前置或MC版本错误 : Return "PT-2006"
+            Case CrashReason.Mod文件被解压 : Return "PT-2007"
+            Case CrashReason.Mod名称包含特殊字符 : Return "PT-2008"
+            Case CrashReason.Mod重复安装 : Return "PT-2009"
+            Case CrashReason.Mod互不兼容 : Return "PT-2010"
+            Case CrashReason.Mod过多导致超出ID限制 : Return "PT-2011"
+            Case CrashReason.Mod加载器报错 : Return "PT-2012"
+            Case CrashReason.堆栈分析发现Mod名称 : Return "PT-2013"
+            Case CrashReason.堆栈分析发现关键字 : Return "PT-2014"
+            Case CrashReason.MixinBootstrap缺失 : Return "PT-2015"
+            Case CrashReason.NightConfig的Bug : Return "PT-2016"
+
+            Case CrashReason.Forge报错 : Return "PT-3001"
+            Case CrashReason.Fabric报错 : Return "PT-3002"
+            Case CrashReason.Fabric报错并给出解决方案 : Return "PT-3003"
+            Case CrashReason.Forge安装不完整 : Return "PT-3004"
+            Case CrashReason.版本Json中存在多个Forge : Return "PT-3005"
+            Case CrashReason.OptiFine与Forge不兼容 : Return "PT-3006"
+            Case CrashReason.ShadersMod与OptiFine同时安装 : Return "PT-3007"
+            Case CrashReason.OptiFine导致无法加载世界 : Return "PT-3008"
+
+            Case CrashReason.显卡不支持OpenGL : Return "PT-4001"
+            Case CrashReason.显卡驱动不支持导致无法设置像素格式 : Return "PT-4002"
+            Case CrashReason.Intel驱动不兼容导致EXCEPTION_ACCESS_VIOLATION : Return "PT-4003"
+            Case CrashReason.AMD驱动不兼容导致EXCEPTION_ACCESS_VIOLATION : Return "PT-4004"
+            Case CrashReason.Nvidia驱动不兼容导致EXCEPTION_ACCESS_VIOLATION : Return "PT-4005"
+            Case CrashReason.材质过大或显卡配置不足 : Return "PT-4006"
+
+            Case CrashReason.内存不足 : Return "PT-5001"
+
+            Case CrashReason.文件或内容校验失败 : Return "PT-6001"
+
+            Case CrashReason.特定方块导致崩溃 : Return "PT-7001"
+            Case CrashReason.特定实体导致崩溃 : Return "PT-7002"
+
+            Case CrashReason.光影或资源包导致OpenGL1282错误 : Return "PT-8001"
+
+            Case CrashReason.极短的程序输出 : Return "PT-9001"
+            Case CrashReason.玩家手动触发调试崩溃 : Return "PT-9002"
+            Case CrashReason.没有可用的分析文件 : Return "PT-9003"
+            Case Else : Return ModPotatoCrash.CodeUnknown
+        End Select
+    End Function
+
     '1：准备用于分析的 Log 文件
     Private AnalyzeRawFiles As New List(Of KeyValuePair(Of String, String())) '暂存的日志文件：文件完整路径 -> 文件内容
     ''' <summary>
@@ -437,6 +503,7 @@ Extracted:
 
         '3. 精准日志匹配，低优先级
         AnalyzeCrit3()
+        AnalyzeCritPotato()
 
         '输出到日志
 Done:
@@ -862,9 +929,11 @@ NextStack:
         '弹窗提示
         FrmMain.ShowWindowToTop()
         Dim Detail As String = GetAnalyzeResult(IsManualAnalyze)
-        Select Case MyMsgBox(Detail, If(IsManualAnalyze, "错误报告分析结果", "Minecraft 出现错误"),
-            "确定", If(IsManualAnalyze OrElse DirectFile Is Nothing, "", "查看输出"), If(IsManualAnalyze, "", "导出错误报告"),
-            Button2Action:=If(IsManualAnalyze OrElse DirectFile Is Nothing, Nothing,
+
+        'pcl-potato：默认按钮
+        Dim Btn2 As String = If(IsManualAnalyze OrElse DirectFile Is Nothing, "", "查看输出")
+        Dim Btn3 As String = If(IsManualAnalyze, "", "导出错误报告")
+        Dim Act2 As Action = If(IsManualAnalyze OrElse DirectFile Is Nothing, Nothing,
             Sub()
                 '弹窗选择：查看输出
                 If FileUtils.Exists(DirectFile.Value.Key) Then
@@ -874,8 +943,48 @@ NextStack:
                     FileUtils.Write(FilePath, DirectFile.Value.Value.Join(vbCrLf))
                     StartProcess(FilePath)
                 End If
-            End Sub))
+            End Sub)
+        Dim Act3 As Action = Nothing
+        Dim IsDependencyCase As Boolean = False
+
+        'pcl-potato：Mod 缺依赖时，直接给出「下载依赖 Mod」与「移除该 Mod」两个操作
+        If CrashReasons.ContainsKey(CrashReason.Mod缺少前置或MC版本错误) Then
+            Dim Lines = CrashReasons(CrashReason.Mod缺少前置或MC版本错误)
+            Dim DepModName As String = ModPotatoCrash.ExtractDependencyName(Lines)
+            Dim MainModName As String = ModPotatoCrash.ExtractMainModName(Lines)
+            Dim RemoveTarget As String = If(MainModName, DepModName)
+            If DepModName IsNot Nothing OrElse MainModName IsNot Nothing Then
+                IsDependencyCase = True
+                Dim Extra As String = ""
+                If MainModName IsNot Nothing Then Extra &= "相关 Mod：" & MainModName & vbCrLf
+                If DepModName IsNot Nothing Then Extra &= "缺失依赖：" & DepModName
+                Detail &= vbCrLf & vbCrLf & Extra.Trim(vbCrLf.ToCharArray)
+            End If
+            If DepModName IsNot Nothing Then
+                Btn2 = "下载依赖 Mod"
+                Act2 = Sub() OpenWebsite(ModPotatoCrash.BuildDependencySearchUrl(DepModName))
+            End If
+            If RemoveTarget IsNot Nothing Then
+                Btn3 = "移除该 Mod"
+                Act3 = Sub()
+                           Dim Found As String = ModPotatoCrash.FindModFile(TargetInstance, RemoveTarget)
+                           If Found Is Nothing Then
+                               Hint($"未能定位到 {RemoveTarget} 的 Mod 文件，请到版本设置中手动处理。", HintType.Red)
+                               Return
+                           End If
+                           If ModPotatoCrash.DisableModFile(Found) Then
+                               Hint($"已移除 {RemoveTarget}。它已被重命名为 .disabled，需要时可改回原名恢复。", HintType.Green)
+                           Else
+                               Hint("移除失败，请手动到 mods 文件夹中处理。", HintType.Red)
+                           End If
+                       End Sub
+            End If
+        End If
+
+        Select Case MyMsgBox(Detail, If(IsManualAnalyze, "错误报告分析结果", "Minecraft 出现错误"),
+            "确定", Btn2, Btn3, Button2Action:=Act2, Button3Action:=Act3)
             Case 3
+                If IsDependencyCase Then Return '该按钮已由 Act3 处理
                 '弹窗选择：导出错误报告
                 Dim FileAddress As String = Nothing
                 Try
@@ -930,12 +1039,15 @@ NextStack:
 
         '没有结果的处理
         If Not CrashReasons.Any() Then
-            If IsHandAnalyze Then
-                Return "很抱歉，PCL 无法确定错误原因。"
-            Else
-                Return $"很抱歉，你的游戏出现了一些问题……{vbCrLf}如果要寻求帮助，请把错误报告文件发给对方，而不是发送这个窗口的照片或者截图。"
-            End If
+            CrashCode = ModPotatoCrash.CodeUnknown
+            Dim UnknownText As String = If(IsHandAnalyze,
+                "很抱歉，PCL 无法确定错误原因。",
+                "很抱歉，你的游戏出现了一些问题……")
+            Return UnknownText & vbCrLf & vbCrLf &
+                   "错误代码：" & CrashCode & vbCrLf &
+                   "如需寻求帮助，请将上面的错误代码发送给开发者。"
         End If
+        CrashCode = GetReasonCode(CrashReasons.First.Key)
 
         '根据不同原因判断
         Dim Results As New List(Of String)
@@ -967,10 +1079,22 @@ NextStack:
                         Results.Add("你正在使用 32 位的操作系统，这会导致 Minecraft 无法使用所需的内存，进而造成崩溃。\n\n你或许只能重装 64 位的操作系统来解决此问题。\n如果你的电脑内存在 2GB 以内，那或许只能换台电脑了……\h")
                     End If
                 Case CrashReason.Mod缺少前置或MC版本错误
+                    Dim MainMod As String = ModPotatoCrash.ExtractMainModName(Additional)
+                    Dim DepMod As String = ModPotatoCrash.ExtractDependencyName(Additional)
+                    Dim MainLine As String = If(MainMod Is Nothing, "", $"出问题的 Mod：{MainMod}\n")
+                    Dim DepLine As String = If(DepMod Is Nothing, "", $"缺失的依赖：{DepMod}\n")
+                    Dim ActionLine As String =
+                        "你可以选择：\n" &
+                        " - 点击「下载依赖 Mod」前往下载页面，自行选择与当前游戏版本匹配的版本；\n" &
+                        " - 或点击「移除该 Mod」，先把它移除让游戏能正常启动。"
                     If Additional.Any Then
-                        Results.Add("由于未安装正确的前置 Mod，导致游戏退出。\n缺失的依赖项：\n - " & Additional.Join("\n - ") & "\n\n请根据上述信息进行对应处理，如果看不懂英文可以使用翻译软件。")
+                        Results.Add("由于 Mod 缺少前置依赖，或依赖版本过高 / 过低，导致游戏退出。\n" &
+                                    MainLine & DepLine & "\n缺失的依赖项：\n - " & Additional.Join("\n - ") &
+                                    "\n\n" & ActionLine & "\n\n如果看不懂英文，可以使用翻译软件。")
                     Else
-                        Results.Add("由于未安装正确的前置 Mod，导致游戏退出。\n请根据错误报告中的日志信息进行对应处理，如果看不懂英文可以使用翻译软件。\h")
+                        Results.Add("由于 Mod 缺少前置依赖，或依赖版本过高 / 过低，导致游戏退出。\n" &
+                                    MainLine & DepLine & "\n" & ActionLine &
+                                    "\n\n请根据错误报告中的日志信息进行对应处理，如果看不懂英文可以使用翻译软件。\h")
                     End If
                 Case CrashReason.堆栈分析发现关键字
                     If Additional.IsSingle Then
@@ -1107,16 +1231,100 @@ NextStack:
             End Select
         Next
 
-        Return Results.Join("\n\n此外，").
-                    Replace("\n", vbCrLf).
-                    Replace("\h", "").
-                    Replace("\e", If(IsHandAnalyze, "", vbCrLf & "你可以查看错误报告了解错误具体是如何发生的。")).
-                    ReplaceLineEndings(vbCrLf).
-                    Trim(vbCrLf.ToCharArray) &
-                If(Not Results.Any(Function(r) r.EndsWithF("\h")) OrElse IsHandAnalyze, "",
-                    vbCrLf & "如果要寻求帮助，请把错误报告文件发给对方，而不是发送这个窗口的照片或者截图。" &
-                    If(If(PageSetupSystem.IsLauncherNewest(), True), "",
-                    vbCrLf & vbCrLf & "此外，你正在使用老版本 PCL，更新 PCL 或许也能解决这个问题。" & vbCrLf & "你可以点击 [设置 → 其他 → 启动器 → 检查更新] 更新 PCL。"))
+        Dim Body As String = Results.Join("\n\n此外，").
+            Replace("\n", vbCrLf).
+            Replace("\h", "").
+            Replace("\e", If(IsHandAnalyze, "", vbCrLf & "你可以查看错误报告了解错误具体是如何发生的。")).
+            ReplaceLineEndings(vbCrLf).
+            Trim(vbCrLf.ToCharArray)
+
+        '显卡 / 驱动类问题：内容较长时先给出核心原因与核心解决方案，完整说明附在后面
+        If ModPotatoCrash.IsGraphicsCode(CrashCode) AndAlso Body.Length > 240 Then
+            Body = "核心原因：" & ModPotatoCrash.GetGraphicsCoreReason(CrashCode) & vbCrLf &
+                   "解决建议：" & ModPotatoCrash.GetGraphicsCoreSolution(CrashCode) & vbCrLf & vbCrLf &
+                   "完整说明：" & Body
+        End If
+
+        '末尾附带错误代码，便于反馈给开发者定位
+        Body &= vbCrLf & vbCrLf & "错误代码：" & CrashCode & vbCrLf &
+                "如需寻求帮助，请将上面的错误代码发送给开发者。"
+
+        Return Body
     End Function
+
+    'pcl-potato 补充分析：覆盖原版未涵盖的常见崩溃特征
+    Private Sub AnalyzeCritPotato()
+        Try
+            Dim All As String = If(LogAll, "")
+            Dim Hs As String = If(LogHs, "")
+            Dim Mc As String = If(LogMc, "")
+
+            '内存
+            If All.IndexOf("OutOfMemoryError", StringComparison.OrdinalIgnoreCase) >= 0 OrElse All.IndexOf("GC overhead limit exceeded", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+               All.IndexOf("Metaspace", StringComparison.OrdinalIgnoreCase) >= 0 OrElse All.IndexOf("unable to create native thread", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+               All.IndexOf("There is insufficient memory", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                AppendReason(CrashReason.内存不足)
+            End If
+
+            'Java 版本过高：类文件版本号不被支持
+            If All.IndexOf("Unsupported class file major version", StringComparison.OrdinalIgnoreCase) >= 0 Then AppendReason(CrashReason.Java版本过高)
+
+            'Mod 缺依赖 / 版本不符
+            If All.IndexOf("NoClassDefFoundError", StringComparison.OrdinalIgnoreCase) >= 0 OrElse All.IndexOf("NoSuchMethodError", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+               All.IndexOf("NoSuchFieldError", StringComparison.OrdinalIgnoreCase) >= 0 OrElse All.IndexOf("ClassNotFoundException", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                Dim Names As New List(Of String)
+                For Each Pattern In {"(?<=NoClassDefFoundError: )[^\s]+", "(?<=NoSuchMethodError: )[^\s]+", "(?<=NoSuchFieldError: )[^\s]+"}
+                    For Each M As RegularExpressions.Match In RegularExpressions.Regex.Matches(All, Pattern)
+                        Dim Val As String = M.Value.Trim
+                        If Val.Length > 0 AndAlso Not Names.Contains(Val) Then Names.Add(Val)
+                    Next
+                Next
+                AppendReason(CrashReason.Mod缺少前置或MC版本错误, If(Names.Any, Names, Nothing))
+            End If
+
+            '显卡驱动动态库
+            If Hs.IndexOf("ig75icd", StringComparison.OrdinalIgnoreCase) >= 0 OrElse Hs.IndexOf("ig9icd", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                AppendReason(CrashReason.Intel驱动不兼容导致EXCEPTION_ACCESS_VIOLATION)
+            End If
+            If Hs.IndexOf("atio6axx", StringComparison.OrdinalIgnoreCase) >= 0 OrElse Hs.IndexOf("amdxc", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                AppendReason(CrashReason.AMD驱动不兼容导致EXCEPTION_ACCESS_VIOLATION)
+            End If
+            If Hs.IndexOf("nvoglv", StringComparison.OrdinalIgnoreCase) >= 0 OrElse Hs.IndexOf("nvd3dum", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                AppendReason(CrashReason.Nvidia驱动不兼容导致EXCEPTION_ACCESS_VIOLATION)
+            End If
+
+            'OpenGL / 显卡
+            If All.IndexOf("Could not create OpenGL context", StringComparison.OrdinalIgnoreCase) >= 0 OrElse All.IndexOf("pixel format", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+               All.IndexOf("WGL_ARB", StringComparison.OrdinalIgnoreCase) >= 0 OrElse All.IndexOf("GLFW_PLATFORM_ERROR", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+               All.IndexOf("Failed to create OpenGL", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                AppendReason(CrashReason.显卡驱动不支持导致无法设置像素格式)
+            End If
+            If All.IndexOf("OpenGL is not supported", StringComparison.OrdinalIgnoreCase) >= 0 OrElse All.IndexOf("does not support OpenGL", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                AppendReason(CrashReason.显卡不支持OpenGL)
+            End If
+            If All.IndexOf("1282", StringComparison.OrdinalIgnoreCase) >= 0 AndAlso (All.IndexOf("shader", StringComparison.OrdinalIgnoreCase) >= 0 OrElse All.IndexOf("OpenGL", StringComparison.OrdinalIgnoreCase) >= 0) Then
+                AppendReason(CrashReason.光影或资源包导致OpenGL1282错误)
+            End If
+
+            '世界 / 方块 / 实体
+            If All.IndexOf("Ticking block entity", StringComparison.OrdinalIgnoreCase) < 0 AndAlso All.IndexOf("Ticking entity", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                Dim Names = RegularExpressions.Regex.Matches(All, "(?<=Ticking entity )[^\s]+").Cast(Of RegularExpressions.Match).Select(Function(m) m.Value).Distinct.ToList
+                AppendReason(CrashReason.特定实体导致崩溃, If(Names.Any, Names, Nothing))
+            End If
+            If All.IndexOf("Ticking block entity", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                Dim Names = RegularExpressions.Regex.Matches(All, "(?<=Ticking block entity )[^\s]+").Cast(Of RegularExpressions.Match).Select(Function(m) m.Value).Distinct.ToList
+                AppendReason(CrashReason.特定方块导致崩溃, If(Names.Any, Names, Nothing))
+            End If
+
+            '加载器
+            If Mc.IndexOf("Failed to load mod", StringComparison.OrdinalIgnoreCase) >= 0 OrElse Mc.IndexOf("Error loading mod", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+               Mc.IndexOf("has failed to load correctly", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                AppendReason(CrashReason.Mod加载器报错)
+            End If
+
+        Catch ex As Exception
+            Logger.Warn(ex, "pcl-potato：补充崩溃分析失败")
+        End Try
+    End Sub
 
 End Class

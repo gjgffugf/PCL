@@ -1,0 +1,10 @@
+{
+  "name": "pcl-potato",
+  "latestVersion": "3.0.4",
+  "latestVersionCode": 504,
+  "title": "已更新至 v3.0.4",
+  "content": "· 修复微软登录\n· 新增日志崩溃具体原因",
+  "downloadUrl": "https://xiaof.hyperphp.com/pcl-potato/",
+  "publishDate": "2026-10-28",
+  "forceUpdate": false
+}

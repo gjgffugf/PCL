@@ -13,10 +13,10 @@ Public Module ModPotatoUpdate
     ''' 想增减镜像源，直接改这个数组。
     ''' </summary>
     Public ReadOnly UpdateUrls As String() = {
-        "https://xiaof.hyperphp.com/pcl-potato/update.json",
-        "https://f.ffurry.cc.cd/pcl-potato/update.json",
-        "https://pcl-potato.xfan.ccwu.cc/update.json",
-        "https://gh-proxy.com/https://raw.githubusercontent.com/gjgffugf/update/main/pclupdate.json"
+        "https://gh-proxy.com/https://raw.githubusercontent.com/gjgffugf/pcl/main/update.json",
+        "https://ghproxy.net/https://raw.githubusercontent.com/gjgffugf/pcl/main/update.json",
+        "https://cdn.jsdelivr.net/gh/gjgffugf/pcl@main/update.json",
+        "https://raw.githubusercontent.com/gjgffugf/pcl/main/update.json"
     }
 
     ''' <summary>

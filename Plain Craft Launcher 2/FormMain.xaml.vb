@@ -14,16 +14,14 @@ Public Class FormMain
         '全新安装（没有旧版本号）时不提示
         If LastVersion <= 0 Then Return
         '已经用过 3.0.0 或更高版本，就不再提示
-        If LastVersion >= 503 Then Return
+        If LastVersion >= 504 Then Return
         Dim Content As String =
-            "· 更名为 pcl-potato" & vbCrLf &
-            "· 新增：全新服务器更新下发" & vbCrLf &
-            "· 恢复：Minecraft 版本下载功能" & vbCrLf &
-            "· 清理：移除原版的历史更新日志提示"
+            "· 修复微软登录" & vbCrLf &
+            "· 新增日志崩溃具体原因"
         RunInNewThread(
         Sub()
             '点「前往官网」会打开 https://xiaof.hyperphp.com/pcl-potato/
-            If MyMsgBox(Content, $"pcl-potato 已更新至 v{VersionBaseName}", "前往官网", "确定") = 1 Then
+            If MyMsgBox(Content, $"已更新至 v{VersionBaseName}", "前往官网", "确定") = 1 Then
                 OpenWebsite(OfficialSiteUrl)
             End If
         End Sub, "UpdateLog Output")
@@ -220,12 +218,9 @@ Public Class FormMain
             If Not Settings.Get(Of Boolean)("PotatoIntroShown") Then
                 Settings.Set("PotatoIntroShown", True)
                 MyMsgBox(
-                    "欢迎使用 pcl-potato v3.0.3！" & vbCrLf & vbCrLf &
-                    "本版本基于 PCL2 二次开发，做了以下调整：" & vbCrLf &
-                    "· 恢复了 Minecraft 版本下载功能" & vbCrLf &
-                    "· 取消了全部主题解锁限制，15 个主题均可直接使用" & vbCrLf &
-                    "· 更新改为我代理服务器" & vbCrLf & vbCrLf &
-                    "官网：https://xiaof.hyperphp.com/pcl-potato/", "pcl-potato")
+                    "基于原版恢复了下载功能，新增日志崩溃具体原因功能，但联机功能暂时不可用，" &
+                    "本软件无病毒，但不保证其他链接下载无毒，请仔细斟酌，此版本由帆蓝(xfan)维护。",
+                    $"欢迎使用 Pcl-Potato v{VersionBaseName} 版")
             End If
         End Sub, "初始化", ThreadPriority.Lowest)
 

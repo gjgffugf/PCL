@@ -1,0 +1,633 @@
+================================================================================
+pcl-potato v3.0.0 —— 基于 PCL2 源码的二次开发改动说明
+生成日期：2026-10-22
+原始版本：PCL2 2.99.0.0（VersionCode 413 / 414）
+新版本：  pcl-potato v3.0.0（VersionCode 500 / 501）
+================================================================================
+
+【目录约定】
+
+  pcl-potato-backup\     原始源码，未做任何修改，出问题可随时对照回滚
+  pcl-potato\            改动后的工程（本次交付的主体，压缩为 pcl-potato.zip）
+  pcl-potato\deploy\     要上传到服务器的 update.json（三个源各一份，内容相同）
+
+数据来源：上一轮解压出的真实源码（292 个文件），所有行号均为改动后的实际行号。
+
+
+================================================================================
+一、改了哪些文件（12 处改动 + 1 个新文件）
+================================================================================
+
+──────────────────────────────────────────────
+1. 程序名与版本号
+文件：Plain Craft Launcher 2\My Project\AssemblyInfo.vb
+  第 11 行  AssemblyTitle   → "pcl-potato 启动器"
+  第 12 行  AssemblyDescription → "pcl-potato Minecraft 启动器"
+  第 14 行  AssemblyProduct → "pcl-potato"
+  第 15 行  AssemblyCopyright → 保留原作者署名 + "pcl-potato 二次开发版"
+  第 54 行  AssemblyVersion     → "3.0.0.0"
+  第 55 行  AssemblyFileVersion → "3.0.0.0"
+
+──────────────────────────────────────────────
+2. 软件内显示的版本号（★关键，决定升级/降级判定）
+文件：Plain Craft Launcher 2\Modules\Base\ModBase.vb
+  第 9 行   VersionBaseName = "2.99.0.0"  →  "3.0.0"
+            这是「关于」页和标题栏显示的版本名
+  第 12 行  VersionCode = 413  →  500   （Release 正式版）
+  第 14 行  VersionCode = 414  →  501   （Snapshot 快照版）
+            ⚠ 必须大于原版 413，否则会触发 DowngradeSub（降级逻辑）
+               建议以后发新版就往上加：3.0.1 → 501/502，以此类推
+  第 46 行  PathImage 里的程序集名 → "pcl-potato;component"
+
+──────────────────────────────────────────────
+3. 输出文件名
+文件：Plain Craft Launcher 2\Plain Craft Launcher 2.vbproj
+  第 10 行  <AssemblyName>Plain Craft Launcher 2</AssemblyName> → pcl-potato
+            编译后得到 pcl-potato.exe
+  第 260 行 新增 <Compile Include="Modules\ModPotatoUpdate.vb" />
+            （老式 vbproj 必须显式登记每个 .vb 文件，漏了就不会被编译）
+  第 43/61/106 行  DocumentationFile → pcl-potato.xml
+
+  ⚠ 改 AssemblyName 会打断所有形如
+      pack://application:,,,/Plain Craft Launcher 2;component/Images/... 的资源路径，
+    本次已把全部 15 处同步改为 pcl-potato;component（已确认 0 处残留）。
+    你以后再加图片引用时，记得用新名字。
+    注意：RootNamespace 仍然是 PCL（XAML 里的 clr-namespace:PCL 依赖它），不能改。
+
+──────────────────────────────────────────────
+4. 窗口标题
+文件：Plain Craft Launcher 2\FormMain.xaml
+  第 7 行  Title="Plain Craft Launcher　" → Title="pcl-potato　"
+  第 8 行  Icon 路径 → /pcl-potato;component/Images/icon.ico
+
+──────────────────────────────────────────────
+5. ★去掉旧的更新提示，只保留 3.0.0（本次核心改动之一）
+文件：Plain Craft Launcher 2\FormMain.xaml.vb
+  原第 9-280 行是 ShowUpdateLog，里面硬编码了 PCL 2.x 的全部历史更新日志
+  （从 2.11.0 到 2.99.0.0，约 270 行 if 块，弹窗标题为 "PCL 已更新至 x.x.x"）。
+  ★已整段删除，替换为新的第 9-30 行：
+
+     第 13 行  Private Sub ShowUpdateLog(LastVersion As Integer)
+     第 15 行  If LastVersion <= 0 Then Return   '全新安装不提示
+     第 16 行  If LastVersion >= 500 Then Return '用过 3.0.0 就不再提示
+     第 17-21 行  Content = 3.0.0 的四条更新说明  ←★要改文案就改这里
+     第 25 行  MyMsgBox(Content, "pcl-potato 已更新至 v3.0.0", "前往官网", "确定")
+     第 26 行  点「前往官网」→ OpenWebsite(OfficialSiteUrl)
+                即 https://xiaof.hyperphp.com/pcl-potato/
+
+  想改 3.0.0 的提示内容：直接编辑第 17-21 行的 Content 字符串即可。
+  想改弹窗按钮：改第 25 行的两个按钮文案。
+
+──────────────────────────────────────────────
+6. ★新增在线更新检查模块（本次核心改动之二）
+文件：Plain Craft Launcher 2\Modules\ModPotatoUpdate.vb（新建，221 行）
+
+  三个源，按顺序尝试，前一个失败自动回退下一个：
+    第 20 行  https://xiaof.hyperphp.com/pcl-potato/update.json      （主源）
+    第 21 行  https://f.ffurry.cc.cd/pcl-potato/update.json          （备用 1）
+    第 22 行  https://pcl-potato.xfan.ccwu.cc/update.json            （备用 2）
+    ★要增减/调整顺序，直接改这个数组。
+
+  第 28 行  OfficialSiteUrl = "https://xiaof.hyperphp.com/pcl-potato/"
+            JSON 里没给 downloadUrl 时的兜底地址。
+
+  第 33 行  UpdateTimeout = 10000 毫秒（单源超时）
+
+  主要函数：
+    第 82 行   FetchUpdateJson()      三源回退取 JSON，全失败返回 Nothing
+    第 103 行  ParseUpdateInfo()      JSON → PotatoUpdateInfo，字段缺失有兜底
+    第 147 行  IsNewer()              比版本号，决定要不要弹窗
+    第 157 行  PotatoUpdateCheck()    启动自动检查（失败静默，不打扰）
+    第 186 行  ShowUpdateDialog()     弹窗，点「下载」打开浏览器
+    第 205 行  PotatoUpdateCheckManual()  手动检查（必定给反馈）
+
+  调用点：
+    FormMain.xaml.vb 第 107 行  窗口加载完成后自动检查（后台线程）
+    PageOtherAbout.xaml.vb 第 32 行  关于页「检查更新」按钮 → 手动检查
+
+──────────────────────────────────────────────
+7. 关于页
+文件：Plain Craft Launcher 2\Pages\PageOther\PageOtherAbout.xaml
+  第 9-17 行  新增一张「pcl-potato」卡片：说明这是基于 PCL2 的二次开发版，
+              并放了一个「打开 pcl-potato 官网」按钮（点击打开主源网址）
+  第 32 行    产品行 "Plain Craft Launcher 2" → "pcl-potato"，
+              Info 后面追加「基于 Plain Craft Launcher 2 二次开发」
+              ⚠ 原作者「龙腾猫跃」「HerobrineXia」的署名和赞助按钮
+                （第 30、31 行的头像，第 48 行的赞助按钮）已完整保留，
+                这是 LICENCE 的硬性要求，别删。
+
+文件：Plain Craft Launcher 2\Pages\PageOther\PageOtherAbout.xaml.vb
+  第 32 行  「检查更新」按钮：UpdateCheckByButton() → PotatoUpdateCheckManual()
+            （原版那个函数在开源版里是空的，只会提示「该版本中不包含更新功能」）
+
+──────────────────────────────────────────────
+8. 设置项
+文件：Plain Craft Launcher 2\Pages\PageSetup\Settings.vb
+  第 42 行   新增 PotatoUpdatePromptedCode = 0
+             记录已经弹过更新提示的版本号，避免同一版本每次启动都弹。
+             ⚠ PCL 的 Settings.Set 对未注册的设置项会抛
+               KeyNotFoundException，所以这一行必须有，不能删。
+  第 93 行   LaunchArgumentInfo = "PCL" → "pcl-potato"
+             （游戏内 F3 调试界面右上角显示的自定义信息）
+
+──────────────────────────────────────────────
+9. ★恢复 MC 下载（本次核心改动之三）
+检查结果：这份开源源码里
+  Modules\ModSecret.vb 第 22 行  Public Const RestrictMcDownload As Boolean = False
+  本来就是 False，也就是说开源版并没有屏蔽下载。
+
+  屏蔽下载的是官方发布的正式版（官方编译时把它改成了 True）。
+  为防你拿到的是改过的版本，已在该行上方加了注释，写明它为 True 时会影响的
+  4 个位置，方便你自查：
+    Pages\PageDownload\PageDownloadInstall.xaml.vb  第 17 行  → 下载页直接抛异常
+    Pages\PageDownload\PageDownloadModify.vb        第 315 行 → 隐藏 Minecraft 卡片
+    Modules\Minecraft\ModModpack.vb                 第 11 / 88 行 → 整合包安装被拦
+    Pages\PageDownload\Resource\PageDownloadCompDetail.xaml.vb 第 275 行
+
+  另外原 FormMain.xaml.vb 第 15、107 行那两条
+  "删除：为遵守相关法律法规，PCL 暂时不再提供 MC 下载功能" 的更新日志，
+  已随旧日志整段删除。
+
+  ⚠ 如果你手上另有官方版源码且 RestrictMcDownload = True，把它改成 False 即可。
+
+──────────────────────────────────────────────
+10. 注册表隔离（避免和官方 PCL 抢配置）
+文件：Plain Craft Launcher 2\Modules\ModSecret.vb
+  第 6 行  VersionBranchMain = "OpenSource" → "pcl-potato"
+  第 8 行  RegFolder = "PCLDebug" → "PCLPotato"
+           配置写在 HKEY_CURRENT_USER\Software\PCLPotato，
+           和官方 PCL、开源版 PCLDebug 三者互不干扰。
+
+──────────────────────────────────────────────
+11. 主页文案
+文件：Plain Craft Launcher 2\Resources\Custom.xaml
+  把面向用户显示的说明文案中的 "PCL" 改成 "pcl-potato"，共 8 处
+  （第 1、2、160、198、219、267、291、342 行）。
+  这个文件不用编译就能改，是你之后自定义主页的入口。
+
+──────────────────────────────────────────────
+12. 资源路径批量替换
+  全部 15 处 "Plain Craft Launcher 2;component" → "pcl-potato;component"，
+  涉及 FormMain.xaml、ModBase.vb、PageOtherAbout.xaml。已确认 0 处残留。
+
+
+================================================================================
+二、update.json 说明与部署
+================================================================================
+
+文件内容（三个源部署同一份，已生成在 deploy\ 下）：
+
+{
+  "name": "pcl-potato",
+  "latestVersion": "3.0.0",
+  "latestVersionCode": 500,
+  "title": "pcl-potato v3.0.0 已发布",
+  "content": "· 更名为 pcl-potato，软件内名称与关于页同步调整\n· 新增：在线更新检查，支持三个源自动回退，更新内容由服务器下发\n· 恢复：Minecraft 版本下载功能\n· 清理：移除原版的历史更新日志提示",
+  "downloadUrl": "https://xiaof.hyperphp.com/pcl-potato/",
+  "publishDate": "2026-10-22",
+  "forceUpdate": false
+}
+
+── 字段含义 ──
+  name               程序名，一般不用改
+  latestVersion      显示用的版本名，如 3.0.1
+  latestVersionCode  ★整数版本号，和软件里的 VersionCode 比较，大于它才弹窗
+                       Release 版比较基准是 500，Snapshot 版是 501
+  title              弹窗标题。留空则自动用 "pcl-potato 已发布新版本 x.x.x"
+  content            弹窗正文。用 \n 换行（代码里会转成真正的换行）
+  downloadUrl        ★「下载」按钮打开的网址。留空则用 OfficialSiteUrl
+  publishDate        发布日期，会追加在正文末尾，可留空
+  forceUpdate        true = 忽略"已提示过"记录，每次启动都弹；一般填 false
+
+── 部署 ──
+  deploy\主源-xiaof.hyperphp.com\update.json
+      → 上传到 https://xiaof.hyperphp.com/pcl-potato/update.json
+  deploy\备用源1-f.ffurry.cc.cd\update.json
+      → 上传到 https://f.ffurry.cc.cd/pcl-potato/update.json
+  deploy\备用源2-pcl-potato.xfan.ccwu.cc\update.json
+      → 上传到 https://pcl-potato.xfan.ccwu.cc/update.json
+
+  ⚠ 三个源必须返回完全一致的 JSON，且 Content-Type 建议设为
+    application/json。返回内容必须是合法 JSON（代码会校验首尾是 { 和 }，
+    不合法就自动换下一个源）。
+
+── 以后发新版怎么改 ──
+  1. 改 ModBase.vb 第 12/14 行的 VersionCode（3.0.1 → 501/502）
+  2. 改 ModBase.vb 第 9 行的 VersionBaseName（→ "3.0.1"）
+  3. 改 AssemblyInfo.vb 第 54/55 行（→ "3.0.1.0"）
+  4. 把三个 update.json 的 latestVersion 改成 "3.0.1"、
+     latestVersionCode 改成 501、content 换成这次的更新说明
+  5. 上传三个源
+  旧版本用户启动时就会自动弹窗，点「下载」跳官网。
+
+── 怎么验证弹窗真的能出来 ──
+  当前 JSON 的 latestVersionCode = 500，和软件里的 500 相同，所以不会弹
+  （这是对的：已经是最新版就不该打扰用户）。
+  想立刻看到效果，临时把 JSON 里的 latestVersionCode 改成 501、
+  latestVersion 改成 "3.0.1"，重启软件就会弹出更新提示，
+  点「下载」会打开 https://xiaof.hyperphp.com/pcl-potato/。
+  验证完记得改回 500，或保持 501 并把软件版本号也升上去。
+
+
+================================================================================
+三、编译前必须做的事
+================================================================================
+□ 1. 补 MeloongCore 子模块（否则一定编译失败）
+       源码里的 MeloongCore 文件夹是空的。在 pcl-potato 目录下执行：
+         git clone https://github.com/Meloong-Git/MeloongCore.git MeloongCore
+       或在能联网的机器上 clone 主仓库后跑 git submodule update --init --recursive
+
+□ 2. Visual Studio 2022 + .NET Framework 4.8 + VB.NET / WPF 工作负载
+       （vbproj 第 11 行 TargetFrameworkVersion = v4.8，不是 .NET 5/6/7）
+
+□ 3. 生成配置选 Release（否则 VersionCode 走 501 那条，且会带调试提示）
+
+□ 4. NuGet 能连外网（PCLCS 引用了 PolySharp 1.15.0）
+
+□ 5. 编译产物：bin\Release\pcl-potato.exe
+
+源码里还有其他"开源版故意空缺"的地方，不影响编译，但功能上是空的：
+  ModSecret.vb 的 UpdateCheckByButton / UpdateRestart / UpdateReplace
+  （已被本次新增的在线检查取代，不再调用）
+  ModSecret.vb 的 GetIdentify → 恒返回 0000-0000-0000-0000
+  ModSecret.vb 的 CurrentRank → 恒为 None
+  这些沿用原样，没动。
+
+
+================================================================================
+四、两个要提醒你的点
+================================================================================
+1. 命名与开源协议
+   PCL 的 LICENCE 不是 LGPL，是《PCL 分发有限许可》。其中对「重度使用」
+   （基于本仓库修改）有硬性要求：名称必须以「Plain Craft Launcher (PCL)」
+   开头加后缀，而且界面主要色相必须为蓝色，还要保留原作者署名与赞助链接。
+   你选的 "pcl-potato" 不属于官方允许的格式，自用没问题，
+   但如果要公开分发，建议改成 "PCL Potato" 或 "PCL 土豆版" 这类形式，
+   并保留关于页里龙腾猫跃的署名和赞助按钮（本次已保留）。
+   另外协议要求保留正版购买劝导（McLaunchPrecheck 里那段），
+   本次没有动它。
+
+2. 我没法在这边编译验证
+   这是 Windows + .NET Framework 4.8 + WPF 的工程，沙盒里跑不了 MSBuild。
+   所有改动都是按源码逐行核对做的，并做了结构自检
+   （Module/Class/Sub/Function/Region 配对全部正确，括号与引号配对正确），
+   但第一次编译仍建议留意这几处：
+     - Modules\ModPotatoUpdate.vb 是否被正确编译进工程
+       （vbproj 第 260 行已登记）
+     - 若报找不到 PotatoUpdateCheck，检查 MeloongCore 是否补齐
+       （RunInNewThread / Logger / MyMsgBox 等基础函数都在里面）
+     - 若图片全没了，检查 15 处 component 路径替换是否生效
+================================================================================
+
+
+================================================================================
+五、第二轮改动（本次新增）
+================================================================================
+
+──────────────────────────────────────────────
+A. Logo：txt 转 png，并加上 "pt" 字母
+──────────────────────────────────────────────
+  原文件是 64x64 RGBA 的 PNG（被改名为 .txt），内容是一个方块图标，
+  中间有白色 "PCL" 三个字母（实测位置：x=16..45，y=25..37）。
+
+  新文件：
+    logo_pt.png     64x64，PCL 保持原样，下方新增白色小写 "pt"
+    logo_pt.ico     多尺寸图标（64/48/32/16），已用作程序图标
+
+  "pt" 的位置：x=27..34，y=39..45（PCL 正下方、水平居中），
+  已用程序校验：原图 135 个 PCL 白色像素，0 个被覆盖。
+
+  已替换进工程：
+    Plain Craft Launcher 2\Images\icon.ico       程序图标（exe 图标 + 窗口图标）
+    Plain Craft Launcher 2\Images\Heads\Logo.png 关于页 Logo
+    Plain Craft Launcher 2\Images\Heads\PCL2.png
+  ⚠ 这三个文件在 vbproj 里是以资源方式引用的，替换后重新编译即可生效。
+
+  想换 "pt" 的位置/颜色/大小：
+    直接用图像软件打开 logo_pt.png 改，或用脚本重画（字模是一个 8x7 的 0/1 矩阵）。
+    只要保证别画到 y=25..37、x=16..45 这个矩形里，就不会遮住 PCL。
+
+──────────────────────────────────────────────
+B. 去除原版作者的更新逻辑
+──────────────────────────────────────────────
+  1) FormMain.xaml.vb 第 189 行
+     删除了 ServerLoader.Start()。这是原版用来拉取联网配置与更新通知的加载器，
+     在开源版里它只会打印一句"该版本中不包含更新通知功能……"。
+     启动器更新提示现在完全由 ModPotatoUpdate.vb 的在线 JSON 负责。
+
+  2) Modules\ModSecret.vb 第 152 行 UpdateCheckByButton()
+     原内容：Hint("该版本中不包含更新功能……")
+     改为：  PotatoUpdateCheckManual()  → 走在线 JSON 检查
+     （关于页"检查更新"按钮调用的就是它）
+
+  3) FormMain.xaml.vb 第 209 行
+     清理自动更新的目标文件名 Plain Craft Launcher 2.exe → pcl-potato.exe
+
+  注：ModSecret.vb 里的 UpdateRestart / UpdateReplace / DownloadLatestPCL
+  仍是空实现（原版就没给），它们只在自动更新流程里用，
+  而 pcl-potato 的更新是"弹窗 + 打开浏览器下载"，不走自动更新，所以无需实现。
+
+──────────────────────────────────────────────
+C. 设置里的「获取更新通知」开关
+──────────────────────────────────────────────
+  位置：启动器 → 设置 → 系统 → 启动器 卡片，最上面一个复选框。
+
+  实现用的是 PCL 原版那套 SettingService 机制（不用写一行后台代码）：
+    1) Pages\PageSetup\Settings.vb 第 133 行  注册设置项
+         New Setting("PotatoUpdateNotify", True, Source:=Sources.Registry)
+    2) Pages\PageSetup\PageSetupSystem.xaml 第 146-148 行  放控件
+         <local:MyCheckBox Text="获取更新通知"
+             x:Name="CheckPotatoUpdateNotify"
+             local:SettingService.Key="PotatoUpdateNotify" ... />
+       关键是 local:SettingService.Key 这一句，它把控件和设置项绑在一起，
+       PCL 会自动完成"读取值 → 显示到控件"和"控件改动 → 写回注册表"。
+    3) FormMain.xaml.vb 第 109 行  读取开关决定是否联网
+         If Settings.Get(Of Boolean)("PotatoUpdateNotify") Then PotatoUpdateCheck()
+
+  关闭开关后，启动时完全不访问任何更新服务器。
+
+──────────────────────────────────────────────
+D. 去除隐藏主题限制（共 15 个主题全部放开）
+──────────────────────────────────────────────
+  问题根源：开源版 ModSecret.vb 的 ThemeCheckAll 是空实现，
+  所以 XAML 里写着 IsEnabled="False" 的隐藏主题永远点不了；
+  ThemeUnlock 又恒返回 False，解锁必定失败。
+
+  改动 1：Pages\PageSetup\PageSetupUI.xaml
+    12 处 IsEnabled="False" → "True"
+    （放开：玄素黑、滑稽彩、铁杆粉、神秘紫、欧皇彩、秋仪金、活跃橙、
+      跳票红、极客蓝、自定义 等全部隐藏主题）
+    玄素黑特殊处理：RadioLauncherTheme5 的 Opacity 0→1，
+                   遮罩 RadioLauncherTheme5Gray 的 Opacity 1→0
+    4 个解锁遮罩层（LabLauncherTheme5Unlock / 8Copy / 9Copy / 11Click）
+      全部加上 Visibility="Collapsed"，不再盖住主题按钮
+
+  改动 2：Modules\ModSecret.vb 第 141-155 行
+    ThemeCheckOne(Id) → Return True   （一律视为已解锁）
+    ThemeUnlock(...)  → Return True   （原本恒 False，解锁必失败）
+
+  其他限制的现状（供你判断要不要继续动）：
+    · RestrictMcDownload = False      —— MC 下载本来就没限制，见第一节第 9 条
+    · CurrentRank = DonationRank.None —— 只影响启动页快照版提示的显示，无功能限制
+    · UiHidden* 系列                  —— 隐藏页面/功能的开关，默认全 False（都不隐藏）
+    · PageOtherTest（百宝箱）          —— 开源版是空壳，源码里本来就没有内容
+
+──────────────────────────────────────────────
+E. 贡献者名单怎么加人
+──────────────────────────────────────────────
+  文件：Pages\PageOther\PageOtherAbout.xaml
+  本次新增了「pcl-potato 贡献者」卡片（第 37 行起），用的是 StackPanel，
+  ★加人只需复制粘贴一个块，不用改行数定义，最省事。
+
+  最小条目（复制这个，改 Title 和 Info 即可）：
+      <StackPanel Margin="0,0,0,10">
+          <local:MyListItem Title="名字" Margin="-5,0,0,0" IsHitTestVisible="False"
+                            Info="一句贡献说明" />
+      </StackPanel>
+
+  带头像（先把 png 放进 Images\Heads\，再在 MyListItem 前加）：
+      <Image Source="/pcl-potato;component/Images/Heads/你的文件名.png"
+             Width="34" Height="34" HorizontalAlignment="Left" Margin="0,2,0,2">
+          <Image.Clip>
+              <EllipseGeometry Center="17 17" RadiusX="17" RadiusY="17" />
+          </Image.Clip>
+      </Image>
+
+  带主页按钮：
+      <local:MyTextButton Text="打开主页" HorizontalAlignment="Left" FontSize="11"
+          local:CustomEventService.EventType="打开网页"
+          local:CustomEventService.EventData="https://你的网址" />
+
+  ⚠ 如果要在原版的「特别鸣谢」卡片里加人（第 56 行起），那个是 Grid 布局，
+    必须同步做三件事，否则会错位：
+      ① 在 <Grid.RowDefinitions> 里再加一个 <RowDefinition Height="45" />
+      ② 新条目的 MyListItem 写 Grid.Row="10"（接着现有的 0..9）
+      ③ 要头像就再放一个 <Image Grid.Row="10" ...>
+    推荐直接用新增的「pcl-potato 贡献者」卡片，省掉这些麻烦。
+
+──────────────────────────────────────────────
+F. 首次启动弹窗的文字在哪改
+──────────────────────────────────────────────
+  首次启动会依次弹两个窗，都在 FormMain.xaml.vb：
+
+  ── 弹窗 1：用户协议（第 169-193 行）──
+     触发条件：Settings("SystemEulaVersion") < EulaVersion（当前 EulaVersion = 3）
+     要改的四处：
+       第 181-184 行  首次启动的正文（现在是"欢迎使用 pcl-potato！…"）
+       第 185 行      协议更新后的正文
+       第 186 行      标题"协议授权" + 三个按钮文案
+       第 187 行      OpenWebsite(OfficialSiteUrl) —— 点第三个按钮打开的网址
+     ★技巧：把第 178 行的 EulaVersion 改成 4，下次启动就会重新弹一次，
+       方便你改完文案后预览效果。
+
+  ── 弹窗 2：版本说明（第 215-227 行）──
+     原来是"开源版本说明"（列出开源版不能用的功能），已改为 pcl-potato 的欢迎说明。
+     触发条件：Settings("PotatoIntroShown") 为 False，弹一次后自动置 True。
+     ★想再看一次效果：删掉注册表
+           HKEY_CURRENT_USER\Software\PCLPotato 里的 PotatoIntroShown
+       或者把 Settings.vb 第 135 行的默认值改成 False 重新编译。
+     要改的文字就在第 219-226 行的 MyMsgBox 正文里。
+
+  ⚠ 另外提醒：第 13-29 行那个 ShowUpdateLog 是"升级后首次启动"的更新日志弹窗，
+    只在老版本升级上来时出现（条件是 LastVersion < 500），不是首次安装弹窗，
+    别和上面两个搞混。
+
+
+================================================================================
+六、第二轮改动的文件清单（对比 pcl-potato-backup）
+================================================================================
+  Plain Craft Launcher 2\FormMain.xaml.vb                改：更新逻辑 + 两个首次启动弹窗
+  Plain Craft Launcher 2\Modules\ModSecret.vb            改：主题解锁 + UpdateCheckByButton
+  Plain Craft Launcher 2\Pages\PageSetup\Settings.vb     改：新增 2 个设置项
+  Plain Craft Launcher 2\Pages\PageSetup\PageSetupSystem.xaml  改：新增「获取更新通知」开关
+  Plain Craft Launcher 2\Pages\PageSetup\PageSetupUI.xaml     改：放开全部主题限制
+  Plain Craft Launcher 2\Pages\PageOther\PageOtherAbout.xaml  改：新增贡献者卡片
+  Plain Craft Launcher 2\Images\icon.ico                 换：带 pt 的新图标
+  Plain Craft Launcher 2\Images\Heads\Logo.png           换：带 pt 的新图标
+  Plain Craft Launcher 2\Images\Heads\PCL2.png           换：带 pt 的新图标
+================================================================================
+
+
+================================================================================
+七、第三轮：补回 .github 目录（打包修正）
+================================================================================
+前两轮打包时用了排除参数 -x "*.git*"，本意是排除 git 版本库目录，
+但它同时把 .github 目录也一起排除了。现已修正为只排除 .git，
+.github 的 10 个文件全部回到压缩包里：
+
+  .github\FUNDING.yml              赞助链接（原作者龙腾猫跃的爱发电，按 LICENCE 要求保留）
+  .github\ISSUE_TEMPLATE\bug1.yml   崩溃反馈模板
+  .github\ISSUE_TEMPLATE\bug2.yml   问题反馈模板
+  .github\ISSUE_TEMPLATE\bug9.yml   反馈模板
+  .github\ISSUE_TEMPLATE\ch.yml     模板
+  .github\ISSUE_TEMPLATE\config.yml 模板配置
+  .github\ISSUE_TEMPLATE\feature.yml 功能建议模板
+  .github\workflows\build.yml       GitHub Actions 自动编译
+
+── 顺带修掉一个改名导致的连带问题 ──
+文件：.github\workflows\build.yml（最后一行）
+  原：path: Plain Craft Launcher 2\obj\${{ matrix.configuration }}\Plain Craft Launcher 2.exe
+  改：path: Plain Craft Launcher 2\obj\${{ matrix.configuration }}\pcl-potato.exe
+原因：AssemblyName 改成 pcl-potato 后，编译产物文件名也变成了 pcl-potato.exe，
+     不改这里的话 CI 上传产物时会找不到文件。
+
+── 关于 .github 你可能想改的两处 ──
+  1）build.yml 里有一步 "Update Help"，会从
+     https://github.com/LTCatt/PCL2Help.git 拉取帮助文档打成 Help.zip。
+     如果你有自己的帮助文档仓库，把这行 git clone 的地址换掉即可；
+     不需要就整段删掉（Resources\Help.zip 会保持仓库里现有的那份）。
+  2）FUNDING.yml 里的赞助链接指向原作者。按 PCL LICENCE 的要求，
+     二次分发版需要保留原作者署名与赞助链接，建议不要动。
+================================================================================
+
+
+================================================================================
+八、第四轮：贡献者条目定稿（删占位、改名帆蓝、加头像）
+================================================================================
+文件：Pages\PageOther\PageOtherAbout.xaml  「pcl-potato 贡献者」卡片（第 37-61 行）
+
+── 改了三点 ──
+  1）删掉了第二个占位条目
+     原第 46-49 行那个写着「（在这里添加下一位）」的示例 StackPanel 已删除，
+     现在卡片里只剩帆蓝一个人，干净了。
+
+  2）名字 xiaof → 帆蓝
+     第 53 行  <local:MyListItem Title="帆蓝" ... />
+     贡献说明同步改为「pcl-potato 二次开发者：更名、恢复 MC 下载、
+     重写更新逻辑、维护更新服务器」。
+
+  3）加了头像（第 46-51 行）
+     用的是 PCL 自己的 local:MyImage 控件，不是系统 Image：
+       <local:MyImage Width="34" Height="34" VerticalAlignment="Top" Margin="0,2,8,0"
+                      Source="https://xiaof.hyperphp.com/pcl-potato/avatar.png">
+           <local:MyImage.Clip>
+               <EllipseGeometry Center="17 17" RadiusX="17" RadiusY="17" />
+           </local:MyImage.Clip>
+       </local:MyImage>
+     选 MyImage 的原因：它支持直接填 http 网址，会自动在后台下载并缓存 7 天，
+     还支持 WebP，不会卡住界面（系统 Image 加载网络图会阻塞 UI 线程）。
+     圆形裁剪靠 EllipseGeometry，和关于页其他头像风格一致。
+
+── 头像怎么换（改一行就行）──
+  ★网络图片：把第 47 行的 Source 换成你的图片网址，例如
+      Source="https://你的域名/avatar.png"
+    当前填的是 https://xiaof.hyperphp.com/pcl-potato/avatar.png
+    —— 你只要在这个地址放一张图片就能立刻生效（建议正方形，≥64x64）。
+  ★本地图片：把 png 放进 Images\Heads\ 文件夹，然后写
+      Source="/pcl-potato;component/Images/Heads/你的文件名.png"
+    （本地图不受网络影响，但换图要重新编译）
+  ⚠ 头像 URL 打不开时，PCL 会显示空白而不是报错，不影响启动器使用。
+
+── 以后还想加人 ──
+  复制第 40-59 行整个 <StackPanel Orientation="Horizontal">...</StackPanel> 块，
+  改掉 Title（名字）、Info（贡献说明）、Source（头像网址）即可。
+  现在是 StackPanel 布局，加多少人都不用改行数定义。
+
+── 关于「赞助者」卡片 ──
+  关于页另有一张原版的「赞助者」卡片，里面是原作者的爱发电赞助者名单
+  （J、R、D、hj……那一串名字）。那是 PCL 原作者的内容，
+  按 LICENCE 建议保留，本次没有改动。
+================================================================================
+
+
+================================================================================
+九、本地头像：分辨率与格式（4K 可以吗？JPG 支持吗？）
+================================================================================
+
+── JPG 支持吗？支持。──
+  源码里关于页原作者的头像本来就是 jpg：
+    Images\Heads\LTCat.jpg     （vbproj 第 762 行）
+    Images\Heads\Hao_Tian.jpg  （vbproj 第 781 行）
+  加载用的是 WPF 原生解码 / System.Drawing.Bitmap（GDI+），
+  png、jpg、bmp、gif、tiff、ico 都支持，webp 也支持（走 Imazen.WebP）。
+
+── 4K 分辨率可以吗？技术上能加载，但不建议。──
+  三个实际问题：
+   1）内存：3840×2160 解码后约 33 MB（RGBA 每像素 4 字节）。
+      MyBitmap 有个 Static 缓存字典，加载后整个进程生命周期都不释放。
+   2）画质：关于页整页设了 RenderOptions.BitmapScalingMode="LowQuality"，
+      4K 缩到 34×34 会非常糊、锯齿明显。
+   3）卡顿：本地资源图是在 UI 线程解码的，4K JPEG 解码会有肉眼可见的停顿。
+
+  推荐：128×128 或 256×256 的 PNG，显示 34×34 完全够，内存可忽略。
+  如果一定要放 4K，至少在 MyImage 上加
+    RenderOptions.BitmapScalingMode="HighQuality"
+  （本次已加在第 54 行）来抵消页面的 LowQuality 设置。
+
+── ★ 重要修正：本地路径的正确写法 ──
+  上一版文档里写的
+    Source="/pcl-potato;component/Images/Heads/你的文件名.png"
+  对 local:MyImage 是错的，那样加载不出来。
+
+  正确写法（三步）：
+    ① 图片放进 Plain Craft Launcher 2\Images\Heads\
+    ② 在 vbproj 里登记一行（不登记的话编译后资源里没有这个图）：
+         <Resource Include="Images\Heads\你的文件名.png" />
+    ③ XAML 里写：
+         Source="pack://application:,,,/images/Heads/你的文件名.png"
+
+  原因：MyBitmap 内部把 "pack://application:,,,/images/" 替换成真正的
+  资源路径（MyBitmap.vb 第 63 行）。程序集资源简写
+  "/pcl-potato;component/Images/..." 只对系统 Image 控件有效，
+  对 MyImage（Source 是 String 类型）无效。
+  工程里现有的正确用法可参照 PageDownloadInstall.xaml 第 117 行：
+    <local:MyImage Source="pack://application:,,,/images/Blocks/Anvil.png" />
+
+  ⚠ vbproj 第 762 行那种登记方式是老式 VB 工程的要求：
+    每个图片都要显式写一行 <Resource Include="..." />，
+    不像 SDK 风格项目会自动包含。漏了就编译不进去。
+================================================================================
+
+
+================================================================================
+十、头像已就位（本地图片，帆蓝的兽设）
+================================================================================
+
+── 做了什么 ──
+  你给的头像原图是 1440×1444 的 JPEG（虽然是 .png 后缀，实际是 JPEG 格式）。
+  处理过程：
+    ① 裁剪：以脸部为中心裁出 800×800 正方形（原图坐标 x=320..1120, y=360..1160）
+    ② 缩放：LANCZOS 高质量算法缩到 256×256 PNG
+    ③ 安装到 Images\Heads\fanlan.png
+    ④ 在 vbproj 第 840 行登记资源（老式 VB 工程必须显式登记，否则编译不进去）
+    ⑤ XAML 第 55 行 Source 改为
+         pack://application:,,,/images/Heads/fanlan.png
+
+── 为什么用这个尺寸而不是 4K ──
+  显示尺寸只有 34×34，256×256 已经绰绰有余（是显示尺寸的 7.5 倍），
+  文件约 76 KB，内存占用可忽略。若直接用 1440×1444 原图，
+  解码后约 8 MB 且会常驻在 MyBitmap 的静态缓存里，完全没必要。
+
+── 圆形效果 ──
+  圆形是靠 XAML 里的 EllipseGeometry 裁剪实现的（第 56-58 行），
+  图片本身仍是方形。所以四角不会被"切掉"丢失——
+  想调整显示的圆形大小，改 Width/Height 和 Center/RadiusX/RadiusY 即可。
+
+── 文件名为什么是 fanlan.png 而不是「帆蓝.png」 ──
+  中文文件名在 MSBuild 编译时有编码风险（vbproj 与资源打包环节），
+  用拼音更稳妥。名字显示是 XAML 里的 Title="帆蓝"，中文照常显示，不受影响。
+
+── 以后换头像 ──
+  直接替换 Images\Heads\fanlan.png 这个文件（保持同名就不用改 vbproj），
+  重新编译即可。推荐 256×256 正方形 PNG。
+  若想换文件名，记得同步改三处：文件名、vbproj 第 840 行、XAML 第 55 行。
+================================================================================
+
+
+── 补充：改回不裁剪的完整版（当前使用）──
+  应要求改为不裁剪：直接用整张 1440×1444 原图等比缩放到 256×256。
+  原图本身几乎就是正方形（1440×1444，只差 4 像素，比例差 0.3%），
+  所以直接缩放不会有明显的拉伸变形，不需要补边或二次裁剪。
+
+  当前 Images\Heads\fanlan.png = 完整版（88 KB，整个兽设都在画面里）
+  此前的裁剪版仍然保留在压缩包外：fanlan.png / fanlan_full.png 都在 /data/workspace/
+
+  ⚠ 34×34 显示时，完整版因为主体更小，脸的细节会比裁剪版少一点。
+    如果你觉得太小看不清，把裁剪版复制回去覆盖即可：
+      cp /data/workspace/fanlan.png "Plain Craft Launcher 2/Images/Heads/fanlan.png"
+    （文件名不变，vbproj 和 XAML 都不用改，重新编译即可）
+
+  想让头像在 34px 下更清楚的另一办法：把 XAML 第 53 行的 Width/Height
+  从 34 调大（例如 40），圆形半径也要同步改
+  EllipseGeometry 的 Center 与 RadiusX/RadiusY（第 57 行）。
+================================================================================

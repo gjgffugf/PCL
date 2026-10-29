@@ -1,10 +1,10 @@
 const CONFIG = {
   appName: "pcl-potato",
   slogan: "基于 PCL2 二次开发的 Minecraft 启动器",
-  version: "3.0.0",
-  versionCode: 500,
+  version: "3.0.4",
+  versionCode: 504,
   size: "约 45 MB",
-  updateDate: "2026-10-23",
+  updateDate: "2026-10-28",
   downloadUrl: "",
   sha256: "",
   releaseState: "soon",
