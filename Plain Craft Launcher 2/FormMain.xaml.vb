@@ -14,10 +14,11 @@ Public Class FormMain
         '全新安装（没有旧版本号）时不提示
         If LastVersion <= 0 Then Return
         '已经用过 3.0.0 或更高版本，就不再提示
-        If LastVersion >= 504 Then Return
+        If LastVersion >= 505 Then Return
         Dim Content As String =
             "· 修复微软登录" & vbCrLf &
-            "· 新增日志崩溃具体原因"
+            "· 新增日志崩溃具体原因" & vbCrLf &
+            "· 新增启动前模组兼容性检查"
         RunInNewThread(
         Sub()
             '点「前往官网」会打开 https://xiaof.hyperphp.com/pcl-potato/

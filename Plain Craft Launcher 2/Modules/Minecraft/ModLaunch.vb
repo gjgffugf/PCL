@@ -123,6 +123,7 @@ Public Module ModLaunch
                 New LoaderTask(Of Integer, Integer)("获取 Java", AddressOf McLaunchJava) With {.ProgressWeight = 4, .Block = False},
                 McLoginLoader, '.ProgressWeight = 15, .Block = False
                 New LoaderCombo(Of String)("补全文件", DlClientFix(McInstanceSelected, False, True)) With {.ProgressWeight = 15, .Show = False},
+New LoaderTask(Of Integer, Integer)("检查模组兼容性", AddressOf McLaunchModCompat) With {.ProgressWeight = 1},
                 New LoaderTask(Of String, Integer)("获取启动参数", AddressOf McLaunchArgumentMain) With {.ProgressWeight = 2},
                 New LoaderTask(Of Integer, Integer)("解压文件", AddressOf McLaunchNatives) With {.ProgressWeight = 2},
                 New LoaderTask(Of Integer, Integer)("预启动处理", AddressOf McLaunchPrerun) With {.ProgressWeight = 1},
@@ -228,6 +229,40 @@ NextInner:
     End Sub
 
 #End Region
+
+#Region "模组兼容性检查"
+
+'pcl-potato：启动前检查 Mod 与即将启动的版本、加载器是否兼容。
+'发现问题时用模态弹窗阻塞当前加载器线程（暂停启动，不是终止），用户选择后再决定继续或取消。
+Private Sub McLaunchModCompat(Loader As LoaderTask(Of Integer, Integer))
+    Try
+        Dim Issues As List(Of ModCompatIssue) = ModPotatoModCompat.CheckModCompatibility(McInstanceSelected)
+        If Issues Is Nothing OrElse Not Issues.Any Then
+            McLaunchLog("模组兼容性检查已通过")
+            Return
+        End If
+        McLaunchLog($"模组兼容性检查发现 {Issues.Count} 项问题，等待用户选择")
+        Dim Text As String = ModPotatoModCompat.BuildWarningText(Issues, McInstanceSelected)
+        Dim Result As Integer = MyMsgBox(Text, "pcl-potato 模组兼容性提醒",
+            "继续启动", "取消启动", "前往模组管理", IsWarn:=True)
+        Select Case Result
+            Case 1
+                McLaunchLog("用户选择继续启动")
+                Return
+            Case 3
+                RunInUi(Sub() FrmMain.PageChange(FormMain.PageType.InstanceSetup, FormMain.PageSubType.InstanceMod))
+                Throw New OperationCanceledException("用户前往模组管理，已取消启动")
+            Case Else
+                Throw New OperationCanceledException("用户取消启动")
+        End Select
+    Catch ex As Exception
+        ex.ThrowIfCanceled()
+        Logger.Warn(ex, "pcl-potato：模组兼容性检查异常，按放行处理")
+    End Try
+End Sub
+
+#End Region
+
 
 #Region "预检测"
 

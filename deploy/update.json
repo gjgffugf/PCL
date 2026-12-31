@@ -1,10 +1,10 @@
 {
   "name": "pcl-potato",
-  "latestVersion": "3.0.4",
-  "latestVersionCode": 504,
-  "title": "已更新至 v3.0.4",
-  "content": "· 修复微软登录\n· 新增日志崩溃具体原因",
-  "downloadUrl": "https://xiaof.hyperphp.com/pcl-potato/",
-  "publishDate": "2026-10-28",
+  "latestVersion": "3.0.5",
+  "latestVersionCode": 505,
+  "title": "已更新至 v3.0.5",
+  "content": "· 修复微软登录\n· 新增日志崩溃具体原因\n· 新增启动前模组兼容性检查",
+  "downloadUrl": "https://github.com/yegaoteng/mcserver/releases/download/v3.0.5/pcl-potato.exe",
+  "publishDate": "2026-10-30",
   "forceUpdate": false
 }

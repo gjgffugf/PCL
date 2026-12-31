@@ -258,6 +258,7 @@
     <Compile Include="Modules\Minecraft\ModWatcher.vb" />
     <Compile Include="Modules\ModSecret.vb" />
     <Compile Include="Modules\ModPotatoCrash.vb" />
+    <Compile Include="Modules\ModPotatoModCompat.vb" />
     <Compile Include="Modules\ModPotatoUpdate.vb" />
     <Compile Include="Pages\PageDownload\Resource\PageResource.xaml.vb">
       <DependentUpon>PageResource.xaml</DependentUpon>

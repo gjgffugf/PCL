@@ -14,6 +14,8 @@ jobs:
   build:
     name: Build
     runs-on: windows-latest
+    permissions:
+      contents: write
     strategy:  
        matrix:  
          configuration: [Debug, Release]
@@ -68,3 +70,25 @@ jobs:
         name: ${{ matrix.configuration }} ${{ env.describe }}
         # pcl-potato：AssemblyName 已改为 pcl-potato，编译产物文件名随之变为 pcl-potato.exe
         path: Plain Craft Launcher 2\obj\${{ matrix.configuration }}\pcl-potato.exe
+
+    - name: Publish Release
+      if: matrix.configuration == 'Release' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        $v = (Select-String -Path "Plain Craft Launcher 2\Modules\Base\ModBase.vb" -Pattern 'VersionBaseName As String = "([^"]+)"').Matches.Groups[1].Value
+        $tag = "v$v"
+        $exe = "Plain Craft Launcher 2\obj\Release\pcl-potato.exe"
+        $notes = @"
+        ## pcl-potato $tag
+        - 修复微软登录
+        - 新增日志崩溃具体原因
+        - 新增启动前模组兼容性检查
+        "@
+        gh release view $tag --repo $env:GITHUB_REPOSITORY | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+          gh release upload $tag $exe --repo $env:GITHUB_REPOSITORY --clobber
+        } else {
+          gh release create $tag $exe --repo $env:GITHUB_REPOSITORY --title "pcl-potato $tag" --notes $notes
+        }
